@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PrepAI - Technical Architecture & Interview Guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --primary: #0284c7;
+    --primary-dark: #0369a1;
+    --secondary: #0f172a;
+    --accent: #6366f1;
+    --bg-page: #f8fafc;
+    --bg-card: #ffffff;
+    --text-main: #1e293b;
+    --text-muted: #64748b;
+    --border: #e2e8f0;
+    --callout-bg: #f0fdf4;
+    --callout-border: #86efac;
+    --code-bg: #0f172a;
+    --code-text: #f8fafc;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--bg-page);
+    color: var(--text-main);
+    line-height: 1.65;
+    font-size: 15px;
+    padding: 2rem;
+  }
+
+  .container {
+    max-width: 960px;
+    margin: 0 auto;
+    background: var(--bg-card);
+    padding: 3.5rem 4rem;
+    border-radius: 16px;
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.01);
+    border: 1px solid var(--border);
+  }
+
+  .print-bar {
+    position: fixed;
+    top: 1.5rem;
+    right: 2rem;
+    z-index: 1000;
+    display: flex;
+    gap: 0.75rem;
+  }
+
+  .btn-print {
+    background: linear-gradient(135deg, #0284c7, #0369a1);
+    color: white;
+    font-weight: 600;
+    border: none;
+    padding: 0.65rem 1.25rem;
+    border-radius: 8px;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(2, 132, 199, 0.3);
+    font-family: inherit;
+    font-size: 14px;
+    transition: transform 0.15s ease;
+  }
+  .btn-print:hover { transform: translateY(-2px); }
+
+  header {
+    border-bottom: 2px solid var(--border);
+    padding-bottom: 2rem;
+    margin-bottom: 2.5rem;
+    text-align: center;
+  }
+
+  h1.doc-title {
+    font-size: 2.2rem;
+    font-weight: 800;
+    color: var(--secondary);
+    letter-spacing: -0.025em;
+    margin-bottom: 0.5rem;
+    background: linear-gradient(135deg, #0f172a, #0284c7);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .doc-subtitle {
+    font-size: 1.1rem;
+    color: var(--text-muted);
+    margin-bottom: 1.5rem;
+  }
+
+  .badge-row {
+    display: flex;
+    justify-content: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .badge {
+    display: inline-block;
+    background: #e0f2fe;
+    color: #0369a1;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 0.25rem 0.75rem;
+    border-radius: 9999px;
+    border: 1px solid #bae6fd;
+  }
+
+  h2 {
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: var(--secondary);
+    margin-top: 2.5rem;
+    margin-bottom: 1rem;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  h3 {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #0369a1;
+    margin-top: 1.75rem;
+    margin-bottom: 0.5rem;
+  }
+
+  h4 {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--accent);
+    margin-top: 1.25rem;
+    margin-bottom: 0.25rem;
+  }
+
+  p { margin-bottom: 1rem; }
+
+  ul, ol {
+    margin-bottom: 1.25rem;
+    padding-left: 1.5rem;
+  }
+
+  li { margin-bottom: 0.4rem; }
+
+  .callout {
+    background: #f0f9ff;
+    border-left: 4px solid var(--primary);
+    padding: 1.25rem 1.5rem;
+    border-radius: 0 8px 8px 0;
+    margin: 1.5rem 0;
+  }
+
+  .callout.interview {
+    background: #fdf4ff;
+    border-left-color: #c026d3;
+  }
+
+  .callout-title {
+    font-weight: 700;
+    color: #0369a1;
+    margin-bottom: 0.35rem;
+  }
+  .callout.interview .callout-title {
+    color: #a21caf;
+  }
+
+  pre {
+    background: var(--code-bg);
+    color: var(--code-text);
+    padding: 1.25rem;
+    border-radius: 8px;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12.5px;
+    line-height: 1.5;
+    margin: 1.25rem 0;
+  }
+
+  code {
+    font-family: 'JetBrains Mono', monospace;
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 0.15rem 0.35rem;
+    border-radius: 4px;
+    font-size: 0.9em;
+  }
+  pre code {
+    background: transparent;
+    color: inherit;
+    padding: 0;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1.5rem 0;
+    font-size: 13.5px;
+  }
+
+  th, td {
+    padding: 0.75rem 1rem;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+
+  th {
+    background: #f8fafc;
+    font-weight: 700;
+    color: var(--secondary);
+    border-top: 1px solid var(--border);
+  }
+
+  tr:hover td {
+    background: #f8fafc;
+  }
+
+  .qa-card {
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.5rem;
+    margin: 1.25rem 0;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+  }
+
+  .qa-question {
+    font-weight: 700;
+    color: var(--secondary);
+    font-size: 1.05rem;
+    margin-bottom: 0.75rem;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .qa-answer {
+    color: #334155;
+    line-height: 1.7;
+    font-size: 14.5px;
+  }
+
+  @media print {
+    body {
+      background: white;
+      padding: 0;
+      font-size: 12pt;
+    }
+    .container {
+      max-width: 100%;
+      border: none;
+      box-shadow: none;
+      padding: 0;
+    }
+    .print-bar { display: none; }
+    pre, .callout, .qa-card {
+      break-inside: avoid;
+    }
+    h2, h3 {
+      break-after: avoid;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="print-bar">
+  <button class="btn-print" onclick="window.print()">🖨️ Print / Save as PDF</button>
+</div>
+
+<div class="container">
+  <header>
+    <h1 class="doc-title">PrepAI - Technical Architecture & Interview Masterclass</h1>
+    <div class="doc-subtitle">Comprehensive Systems Design, Deep Code Walkthrough & 20+ Interviewer Q&A</div>
+    <div class="badge-row">
+      <span class="badge">Architecture: Full-Stack MERN</span>
+      <span class="badge">Inference: Groq LPUs (Llama 3.1 & 3.3)</span>
+      <span class="badge">Realtime: SSE Streaming</span>
+      <span class="badge">Target: Senior/Full-Stack Interview</span>
+    </div>
+  </header>
+
+  <h2>1. Executive Summary & Vision</h2>
+  <p><strong>PrepAI</strong> is an enterprise-grade technical interview preparation and career acceleration suite built with the MERN stack (MongoDB, Express.js, React 18, Node.js) and powered by ultra-fast LLM inference via Groq (Meta Llama 3.1 8B Instant and Llama 3.3 70B Versatile).</p>
+  <ul>
+    <li><strong>Multi-Modal Technical Interviews:</strong> Generates dynamic assessments spanning 5 distinct archetypes: Multiple Choice Questions (MCQ), In-depth Descriptive / Conceptual Questions, Coding Workspaces, Debugging Challenges, and Scenario-based System Design Questions.</li>
+    <li><strong>Ultra-Low-Latency AI Pipeline:</strong> Groq's custom LPU inference engine delivers 300–800 tokens/sec, combined with keep-alive socket connection pooling and in-memory TTL caching.</li>
+    <li><strong>Token-by-Token Streaming AI Tutor:</strong> Leverages Server-Sent Events (SSE) to stream live Socratic feedback directly to the candidate without UI blocking.</li>
+    <li><strong>In-Memory Resume ATS Analyzer:</strong> Parses binary PDF buffers directly in RAM via Multer and pdf-parse, calculating match scores and missing keywords without writing files to disk.</li>
+    <li><strong>Adaptive Career Roadmaps:</strong> Analyzes cumulative mock interview results and past error flags to construct custom 7-day study calendars and personalized study roadmaps.</li>
+  </ul>
+
+  <h2>2. High-Level Architecture & System Design</h2>
+  <p>The application implements a decoupled Single-Page Application (SPA) architecture communicating with a RESTful Express.js micro-service backend, complemented by an asynchronous streaming channel for AI feedback.</p>
+  
+  <pre>+-----------------------------------------------------------------------------------+
+|                            CLIENT TIER (React 18 + Vite)                          |
+|  - Protected Routing (React Router v7)      - Context API (Auth & Session State)  |
+|  - Tailwind CSS v4 Dark Glassmorphism       - Axios Interceptors (JWT Bearer)     |
+|  - EventSource / ReadableStream (SSE AI)    - Hot Toast Alerts & Lucide Icons     |
++------------------------------------------+----------------------------------------+
+                                           | HTTP / REST & SSE Stream
+                                           v
++-----------------------------------------------------------------------------------+
+|                        BACKEND TIER (Node.js + Express.js)                        |
+|  - Controllers: Auth, Session, Resume, Career, Dashboard                          |
+|  - Security & Auth: JWT Verification, bcryptjs hashing, express-validator         |
+|  - In-Memory TTL Cache (5-min / 1-hr expiry) & HTTPS Socket Pool (keep-alive: 64) |
+|  - Streaming Engine: Server-Sent Events (SSE) text/event-stream                   |
+|  - File Pipeline: Multer (MemoryStorage) -> pdf-parse (Buffer to Raw Text)        |
++---------------------+---------------------------------------+---------------------+
+                      |                                       |
+                      v                                       v
++------------------------------------+   +------------------------------------------+
+|       DATABASE TIER (MongoDB)      |   |            AI INFERENCE (Groq)           |
+|  - Users (hashed credentials)      |   |  - Llama 3.1 8B Instant (Simple / MCQ)   |
+|  - Sessions (Q&A array, feedback)  |   |  - Llama 3.3 70B Versatile (Complex/Plan)|
+|  - QuestionCache (subject indexed) |   |  - LPUs delivering 300-800 tokens/sec    |
+|  - Resumes (ATS scores, keywords)  |   |  - Streaming completions via API         |
+|  - CareerAssistant & ActivityLogs  |   +------------------------------------------+
++------------------------------------+</pre>
+
+  <div class="callout">
+    <div class="callout-title">Architectural Decision: Why Decoupled SPA over Next.js SSR?</div>
+    The decoupled architecture isolates presentation concerns from computationally heavy AI workflows. The React SPA runs entirely in the candidate's browser with sub-second client-side routing, optimistic UI updates, and local state management. The Express API scales independently and communicates via lightweight JSON contracts and streaming SSE buffers.
+  </div>
+
+  <h2>3. Technology Stack & Library Deep-Dive</h2>
+  <h3>Backend Libraries</h3>
+  <table>
+    <thead>
+      <tr><th>Library</th><th>Version</th><th>Purpose & Architectural Rationale</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>express</code></td><td>^4.18.2</td><td>Web framework for HTTP routing, middleware pipeline, CORS negotiation, and streaming response headers.</td></tr>
+      <tr><td><code>mongoose</code></td><td>^8.0.3</td><td>ODM library for MongoDB schema validation, embedded polymorphic sub-documents, and pre-save hooks.</td></tr>
+      <tr><td><code>groq-sdk</code></td><td>^1.3.0</td><td>Official SDK for Groq Cloud. Communicates with LPUs executing Meta Llama 3 models at record speeds (&lt;500ms TTFT).</td></tr>
+      <tr><td><code>jsonwebtoken</code></td><td>^9.0.2</td><td>Stateless JWT authentication. Signs user ID into cryptographically secured tokens with a 7-day expiration lifespan.</td></tr>
+      <tr><td><code>bcryptjs</code></td><td>^2.4.3</td><td>Salted one-way password hashing (Blowfish cipher), protecting passwords against brute-force and rainbow table attacks.</td></tr>
+      <tr><td><code>multer</code></td><td>^2.2.0</td><td>Multipart/form-data handler configured in memory-storage mode so uploaded PDF resumes are parsed directly from RAM.</td></tr>
+      <tr><td><code>pdf-parse</code></td><td>^2.4.5</td><td>Pure JavaScript binary parser that reads raw PDF file buffers and extracts plain text content for resume ATS analysis.</td></tr>
+      <tr><td><code>express-validator</code></td><td>^7.0.1</td><td>Declarative schema-based input sanitizer and validator, validating request bodies before reaching controller logic.</td></tr>
+      <tr><td><code>cors</code></td><td>^2.8.5</td><td>Cross-Origin Resource Sharing middleware enabling secure cross-domain requests between client (5173) and backend (5000).</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Frontend Libraries</h3>
+  <table>
+    <thead>
+      <tr><th>Library</th><th>Version</th><th>Purpose & Architectural Rationale</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>react</code></td><td>^18.3.1</td><td>Modern UI library utilizing Concurrent Mode, fiber reconciliation, and stateful hooks (useState, useEffect, useContext).</td></tr>
+      <tr><td><code>vite</code></td><td>^8.1.0</td><td>Next-generation frontend build tool leveraging native ES Modules for sub-100ms HMR and optimized Rollup bundling.</td></tr>
+      <tr><td><code>tailwindcss</code></td><td>^4.3.1</td><td>Utility-first CSS framework (v4 engine) enabling responsive dark-mode glassmorphic aesthetics without runtime CSS overhead.</td></tr>
+      <tr><td><code>react-router-dom</code></td><td>^7.18.0</td><td>Client-side routing engine enabling seamless page transitions, dynamic URL parameters, and declarative Protected Routes.</td></tr>
+      <tr><td><code>axios</code></td><td>^1.18.1</td><td>Promise-based HTTP client with request and response interceptors that automatically attach JWT authorization headers.</td></tr>
+      <tr><td><code>lucide-react</code></td><td>^1.21.0</td><td>Crisp, tree-shakable SVG icon library delivering visual clarity across dashboards, question cards, and status tags.</td></tr>
+      <tr><td><code>react-hot-toast</code></td><td>^2.6.0</td><td>Lightweight notification library delivering non-intrusive feedback for actions like login, submissions, and pin updates.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>4. Database Architecture & Schema Design</h2>
+  <h3>User Schema (models/User.js)</h3>
+  <p>Fields: <code>name</code> (String), <code>email</code> (String, unique, indexed), <code>password</code> (String, hashed with bcrypt 10 rounds), timestamps.</p>
+  <p>Includes pre-save hook for password hashing and an instance method <code>comparePassword()</code> for authentication.</p>
+
+  <h3>Session Schema & Embedded Questions (models/Session.js)</h3>
+  <p>Contains an embedded array of polymorphic questions:</p>
+  <pre>const questionSchema = new mongoose.Schema({
+  type: { type: String, enum: ['MCQ', 'Descriptive', 'Coding', 'Debugging', 'Scenario-based'], required: true },
+  questionText: { type: String, required: true },
+  options: [{ type: String }],         // Populated for MCQ
+  codeTemplate: { type: String },      // Starting code for Coding/Debugging
+  userAnswer: { type: String },
+  isAnswered: { type: Boolean, default: false },
+  aiScore: { type: Number, default: 0 }, // 0 to 10
+  aiFeedback: {
+    strengths: String,
+    errors: String,
+    idealAnswer: String,
+    suggestions: String
+  },
+  keyPoints: [{ type: String }],
+  difficulty: { type: String, enum: ['Easy', 'Medium', 'Hard'], default: 'Medium' },
+  isPinned: { type: Boolean, default: false },
+  aiChat: [{ role: String, content: String }]
+});</pre>
+
+  <h3>Question Cache Schema (models/QuestionCache.js)</h3>
+  <p>Stores indexed technical questions by <code>subject</code> (with B-Tree index) and enforces <code>unique: true</code> on <code>questionText</code> to guarantee instant session generation for repeated topics.</p>
+
+  <h2>5. Advanced Engineering Techniques & AI System Design</h2>
+  <ul>
+    <li><strong>Keep-Alive Socket Connection Reuse:</strong> Dedicated Node.js <code>https.Agent</code> with <code>keepAlive: true</code> and <code>maxSockets: 64</code> eliminates repeated TLS handshakes, saving ~200ms per call.</li>
+    <li><strong>Dynamic Intelligent Model Routing:</strong> Automatically routes simple tasks to <code>llama-3.1-8b-instant</code> and complex system design tasks to <code>llama-3.3-70b-versatile</code>.</li>
+    <li><strong>Multi-Tier Caching Pipeline:</strong> In-memory TTL cache (RAM) + persistent MongoDB Question Cache.</li>
+    <li><strong>Deterministic Fast-Path for MCQs:</strong> Bypasses the LLM entirely for multiple-choice questions; performs a direct equality check for 0ms latency and 100% mathematical accuracy.</li>
+    <li><strong>Server-Sent Events (SSE) Streaming:</strong> Streams token-by-token tutor explanations via <code>text/event-stream</code>.</li>
+    <li><strong>Fault-Tolerant JSON Parsing (safeParseJSON):</strong> Strips markdown code fences (<code>```json</code>), extracts brackets, and sanitizes unescaped newlines inside strings.</li>
+    <li><strong>Chat History Pruning:</strong> Keeps the 6 most recent messages verbatim and summarizes older messages into a compact system context prompt to prevent token bloat.</li>
+  </ul>
+
+  <h2>6. Masterclass: Interviewer Readiness & Answering Guide</h2>
+
+  <div class="callout interview">
+    <div class="callout-title">The 60-Second Elevator Pitch (Memorize This)</div>
+    "PrepAI is a full-stack technical interview preparation platform I built using the MERN stack and Groq's high-speed LPU inference engine. Unlike generic flashcard apps, PrepAI simulates real technical interviews across 5 distinct archetypes—from MCQs to coding and system design.<br><br>
+    To make the system production-grade, I focused heavily on latency and reliability: I implemented keep-alive socket connection pooling, a two-tier caching architecture combining in-memory TTL caching with persistent MongoDB question caching, and a deterministic fast-path for MCQ grading. I also integrated Server-Sent Events for token-by-token streaming AI tutoring, an in-memory PDF parsing pipeline for resume ATS matching, and an adaptive career roadmap generator that learns from a candidate's historical interview mistakes.<br><br>
+    The entire application is secured with stateless JWT authentication, protected routes, and bcrypt hashing, styled with Tailwind CSS v4 for a seamless dark glassmorphism experience."
+  </div>
+
+  <h3>Top 20 Technical Interview Questions & Answers</h3>
+
+  <div class="qa-card">
+    <div class="qa-question">Q1: Why did you choose the MERN stack instead of Next.js or Python (FastAPI)?</div>
+    <div class="qa-answer">"I chose a decoupled MERN architecture to clearly separate presentation from heavy AI operations. With React 18 on the frontend and Express on the backend, the client remains an ultra-responsive Single-Page Application with zero-latency client-side routing. On the backend, Node.js excels at asynchronous I/O and handling concurrent streaming connections like Server-Sent Events (SSE). While Python is popular for AI model training, for LLM API orchestration, Node's non-blocking event loop provides higher I/O throughput with lower memory overhead. A decoupled backend also means the API can easily serve mobile apps or third-party webhooks in the future."</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-question">Q2: How do you prevent and handle LLM hallucinations and inconsistent JSON output?</div>
+    <div class="qa-answer">"I tackled this with three defense layers:<br>
+    1. <strong>Prompt Engineering:</strong> I instruct the model to respond strictly as a raw JSON array or object, without markdown formatting, and provide exact schema keys.<br>
+    2. <strong>Custom safeParseJSON Parser:</strong> LLMs frequently wrap responses in markdown fences like ```json or include raw unescaped newlines inside strings. My safeParseJSON utility isolates valid bracket/brace boundaries and escapes raw line breaks before parsing.<br>
+    3. <strong>Defensive Fallback Normalization:</strong> After parsing, the code validates required fields. If the LLM omits a difficulty or feedback field, default values are applied. If the entire call fails, graceful catch blocks return a structured fallback response rather than crashing the server."</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-question">Q3: Why did you use Server-Sent Events (SSE) instead of WebSockets for AI chat streaming?</div>
+    <div class="qa-answer">"WebSockets provide full-duplex bi-directional communication, which is essential for collaborative editing or multiplayer gaming. However, AI chat streaming is inherently mono-directional: the client sends a single prompt, and the server streams back tokens until completion. SSE operates over standard HTTP, supports HTTP/2 multiplexing out of the box, handles auto-reconnection natively, has lower connection overhead, and easily passes through corporate firewalls and proxies without complex WebSocket handshake upgrades."</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-question">Q4: How did you optimize the latency of your AI requests?</div>
+    <div class="qa-answer">"I implemented a four-tier latency optimization strategy:<br>
+    1. <strong>Keep-Alive Socket Pooling:</strong> Using Node.js https.Agent with keepAlive: true and maxSockets: 64 to avoid TLS handshake renegotiation on every call, saving ~200ms per request.<br>
+    2. <strong>Groq LPU Inference:</strong> Groq's LPUs provide generation speeds of 300–800 tokens/second, dropping time-to-first-token (TTFT) below 500ms.<br>
+    3. <strong>Intelligent Model Routing:</strong> Routing simple tasks to Llama 3.1 8B Instant and complex system design tasks to Llama 3.3 70B Versatile.<br>
+    4. <strong>Multi-Tier Caching:</strong> Checking in-memory TTL cache and MongoDB QuestionCache before invoking the LLM, achieving sub-millisecond responses for cached questions."</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-question">Q5: Why did you choose MongoDB over a Relational Database like PostgreSQL?</div>
+    <div class="qa-answer">"In technical interviews, question structures vary drastically—MCQs require an options array, coding questions require a code template, and system design questions require scenario prompts. MongoDB's document model allows natural embedding of polymorphic question sub-documents inside the Session collection without requiring complex joins across multiple normalized tables. It also allows storing rich AI evaluation rubrics, resume chat histories, and career roadmaps directly within the user's domain documents."</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-question">Q6: How does the PDF resume upload work without saving files to the server's disk?</div>
+    <div class="qa-answer">"Saving user uploads to local disk creates security risks, disk exhaustion issues, and fails in containerized serverless deployments. I configured Multer with multer.memoryStorage(), which holds the uploaded PDF in RAM as a Buffer. Then pdf-parse inspects the buffer directly to extract text. Once parsed, the raw text is sent to the AI service and stored in MongoDB, while the buffer is automatically garbage-collected from RAM."</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-question">Q7: How is authentication handled, and how are routes secured on frontend and backend?</div>
+    <div class="qa-answer">"On the backend, user passwords are encrypted using bcryptjs with 10 salt rounds before saving. When logging in, the server issues a signed JWT containing the user ID with a 7-day expiration. Protected Express routes use authMiddleware, which validates the Authorization: Bearer &lt;token&gt; header using jsonwebtoken. On the frontend, Axios request interceptors automatically inject this token into every outgoing API call, and React Router wraps private views in a ProtectedRoute component that checks AuthContext and redirects unauthenticated users to /login."</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-question">Q8: What is your deterministic fast-path for MCQ evaluation?</div>
+    <div class="qa-answer">"For multiple choice questions, passing the user's selected choice to an LLM introduces 1–2 seconds of latency and costs API tokens for a binary equality check. In evaluateAnswer(), I inspect the question type: if it is 'MCQ', the backend performs a direct string comparison between the user's answer and the ideal answer. If they match, a score of 10 is awarded instantly; otherwise 0. This guarantees zero-latency, 100% deterministic accuracy."</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-question">Q9: How does the Career Assistant generate personalized roadmaps?</div>
+    <div class="qa-answer">"When a user requests a career roadmap, the backend queries the Session collection for that user and compiles an aggregated performance profile: how many mock interviews they have taken, their overall average score, their weakest technical areas, and specific errors flagged by the AI. This historical context is fed into Llama 3.3 70B, which returns structured JSON containing a study roadmap, weekly schedule, project ideas, and revision advice tailored to their exact weaknesses."</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-question">Q10: How does the Career Plan Refinement feature work?</div>
+    <div class="qa-answer">"Instead of wiping out a user's roadmap when they ask for changes, the refineCareerPlanController fetches the existing roadmap document, combines it with the user's past interview errors and their new natural language feedback (e.g. 'Shift focus to AWS and Docker'), and prompts Llama 3.3 70B to reconstruct the plan while preserving previous context."</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-question">Q11: How do you prevent context window overflow in the AI follow-up chat?</div>
+    <div class="qa-answer">"I implemented a pruneChatHistory utility. If a conversation exceeds 6 messages, it takes all messages prior to the last 6 and summarizes them into a compact system summary prompt. The 6 most recent messages are passed verbatim. This maintains conversational continuity while keeping prompt token counts low and predictable."</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-question">Q12: How does the dashboard calculate topic strengths and weaknesses?</div>
+    <div class="qa-answer">"In dashboardController.js, the backend aggregates all completed user sessions, grouping them by jobRole / techStack. It computes the average score for each topic. Topics with an average score of 7.0 or higher are categorized as 'Strongest Topics', while those below 7.0 are marked as 'Weakest Topics'. The dashboard then dynamically generates actionable recommendations targeting those weaker areas."</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-question">Q13: What happens if a user submits a PDF resume that is a scanned image with no text?</div>
+    <div class="qa-answer">"pdf-parse will extract an empty string. The backend detects that extractedText.trim() is empty and returns a 400 Bad Request with a clear message: 'Could not extract text from PDF. Ensure it is not a scanned image.' This protects against sending blank payloads to the LLM."</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-question">Q14: How are question difficulty levels handled?</div>
+    <div class="qa-answer">"During question generation, the prompt requests difficulty tags ('Easy', 'Medium', 'Hard'). If a candidate selects 5+ years of experience, the backend routes to Llama 3.3 70B and biases questions toward senior-level concepts like distributed caching, concurrency, and architecture trade-offs."</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-question">Q15: How are pinned questions implemented?</div>
+    <div class="qa-answer">"The question schema has an isPinned boolean flag. When a candidate clicks the pin icon during an interview or review, a PATCH request toggles session.questions[qIndex].isPinned in MongoDB. This enables candidates to filter and bookmark high-value questions for targeted revision before their actual interview."</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-question">Q16: How do Axios interceptors enhance the frontend architecture?</div>
+    <div class="qa-answer">"Rather than manually retrieving the JWT token and attaching headers in every component, an Axios request interceptor in api.js reads the token from localStorage once and injects it into every outgoing request. A response interceptor also captures global 401 Unauthorized responses to automatically log out expired sessions and redirect the user to login."</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-question">Q17: If this app scaled to 500,000 active users, what would be the primary bottlenecks and solutions?</div>
+    <div class="qa-answer">"The primary bottlenecks would be:<br>
+    1. <strong>Database read/write contention:</strong> Solution: Introduce Redis for in-memory caching and session management; implement read replicas for MongoDB.<br>
+    2. <strong>AI API rate limits:</strong> Solution: Use a queue system (BullMQ / RabbitMQ) to smooth out bursty generation requests, and distribute load across multiple LLM providers.<br>
+    3. <strong>PDF parsing memory usage:</strong> Solution: Offload PDF text extraction to a serverless worker (AWS Lambda) so heavy document parsing doesn't consume main API server RAM."</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-question">Q18: How do you prevent NoSQL injection attacks in MongoDB?</div>
+    <div class="qa-answer">"I sanitize and validate all user inputs with express-validator before they reach database queries. Furthermore, queries use strict Mongoose schema typing and avoid passing raw, unescaped request objects directly into MongoDB query operators ($gt, $ne, $where)."</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-question">Q19: How did you implement dark mode glassmorphism in Tailwind CSS v4?</div>
+    <div class="qa-answer">"Tailwind CSS v4's new CSS variable theming was used with backdrop-blur utilities, subtle translucent borders (border-white/10), and layered gradient backgrounds (bg-slate-900/80). This creates depth without heavy asset loading or UI lag."</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-question">Q20: What is the single biggest engineering takeaway from building this project?</div>
+    <div class="qa-answer">"My biggest takeaway was that integrating generative AI into production is 20% prompt engineering and 80% traditional systems engineering: connection pooling, defensive JSON sanitization, multi-tier caching, streaming protocols, and handling edge cases gracefully. The user experience is defined by speed and reliability, not just the model's intelligence."</div>
+  </div>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,36 @@
+# Task List: PrepAI Platform Implementation
+
+- `[x]` Define Mongoose schemas
+  - `[x]` `server/models/ActivityLog.js` (User activity tracker)
+  - `[x]` `server/models/Resume.js` (Resume text extraction and ATS feedback)
+  - `[x]` `server/models/CareerAssistant.js` (Career study guide and roadmap)
+  - `[x]` Update `server/models/Session.js` (Include statuses, question types, MCQ/Coding accuracies, AI evaluations)
+  - `[x]` `server/models/QuestionCache.js` (Previously asked questions caching system)
+- `[x]` Implement backend activity log tracker (`server/utils/activityTracker.js`)
+- `[x]` Update AI Service (`server/services/aiService.js`) to support MCQs/Coding/Debugging questions, answer evaluation, resume ATS analysis, and career assistant recommendations
+- `[x]` Write controller files
+  - `[x]` `server/controllers/authController.js` (Profile update, action logging)
+  - `[x]` `server/controllers/sessionController.js` (AI question generation, individual question scoring, rename, retry, duplicate, resume, QuestionCache check)
+  - `[x]` `server/controllers/resumeController.js` (PDF upload, text parsing, AI chat context lock)
+  - `[x]` `server/controllers/careerController.js` (Career plan roadmap and advice generator)
+  - `[x]` `server/controllers/dashboardController.js` (Compiled user statistics, accuracy meters, weekly activity counts)
+- `[x]` Setup backend routes
+  - `[x]` `server/routes/authRoutes.js`
+  - `[x]` `server/routes/sessionRoutes.js`
+  - `[x]` `server/routes/resumeRoutes.js`
+  - `[x]` `server/routes/careerRoutes.js`
+  - `[x]` `server/routes/dashboardRoutes.js`
+- `[x]` Connect routes in `server/server.js`
+- `[x]` Overhaul frontend layout and styling
+  - `[x]` Refactor `client/src/index.css` into a clean light theme
+  - `[x]` Update `client/src/App.jsx` with routes, interceptors for JWT expiration logout
+  - `[x]` Modify `client/src/components/Navbar.jsx` with navigation links (Dashboard, Resume, Career, Profile) and light themes
+  - `[x]` Update public pages (`LandingPage.jsx`, `LoginPage.jsx`, `RegisterPage.jsx`) to fit the new design
+  - `[x]` Create `client/src/pages/ProfilePage.jsx` (Details update, activity feed)
+  - `[x]` Create `client/src/pages/DashboardPage.jsx` (Activity stats, accuracies, SVG log charts, rename/duplicate actions)
+  - `[x]` Create `client/src/pages/ResumePage.jsx` (PDF file upload, job description comparison, chatbot coach)
+  - `[x]` Create `client/src/pages/CareerPage.jsx` (Roadmaps and calendars)
+  - `[x]` Update `client/src/pages/NewInterviewPage.jsx` (All 15+ subjects selection, setup parameters)
+  - `[x]` Update `client/src/pages/InterviewPage.jsx` (One question at a time, MCQ options/textarea/code block editors, immediate scoring and feedback)
+  - `[x]` Update `client/src/pages/ReviewPage.jsx` (Score circles and summaries)
+- `[x]` Verify frontend and backend build and run successfully
