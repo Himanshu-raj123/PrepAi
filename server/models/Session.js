@@ -17,7 +17,9 @@ const questionSchema = new mongoose.Schema({
   },
   questionText: { type: String, required: true },
   options: [{ type: String }], // Only populated for MCQ
+  correctOption: { type: String, default: '' },
   codeTemplate: { type: String, default: '' }, // For Coding / Debugging workspace
+  idealAnswer: { type: String, default: '' },
   userAnswer: { type: String, default: '' },
   isAnswered: { type: Boolean, default: false },
   aiScore: { type: Number, default: 0 }, // 0 to 10

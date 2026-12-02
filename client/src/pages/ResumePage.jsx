@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import api from '../utils/api';
 import { FileText, Plus, BarChart3, ArrowLeft, Edit2, Trash2 } from 'lucide-react';
+import { readAIStream } from '../utils/streamingChat';
 
 /**
  * ResumePage Component (/resume)
@@ -188,47 +189,31 @@ const ResumePage = () => {
         body: JSON.stringify({ message: msgText, resumeId: selectedResume._id }) // passing resumeId!
       });
 
-      if (!response.ok) throw new Error('Failed to start stream');
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (trimmed.startsWith('data: ')) {
-            const dataStr = trimmed.slice(6);
-            if (dataStr === '[DONE]') break;
-            if (dataStr === '[ERROR]') throw new Error('API Stream Error');
-            try {
-              const parsed = JSON.parse(dataStr);
-              if (parsed.token) {
-                setChatHistory(prev => {
-                  const updated = [...prev];
-                  const last = updated[updated.length - 1];
-                  if (last && last.role === 'assistant') {
-                    last.content += parsed.token;
-                  }
-                  return updated;
-                });
-              }
-            } catch (err) {
-              // Ignore parse errors of partial chunks
-            }
-          }
-        }
+      if (!response.ok) {
+        const errorBody = await response.json().catch(() => ({}));
+        throw new Error(errorBody.message || `Resume chat request failed (HTTP ${response.status}).`);
       }
+
+      await readAIStream(response, (token) => {
+        setChatHistory(prev => {
+          const updated = [...prev];
+          const last = updated[updated.length - 1];
+          if (last?.role === 'assistant') last.content += token;
+          return updated;
+        });
+      });
     } catch (error) {
-      toast.error('Failed to get streaming response from AI coach.');
-      setChatHistory(prev => prev.slice(0, -1));
+      const errorMessage = error.message || 'AI coach could not reply. Please retry.';
+      toast.error(errorMessage);
+      setChatHistory(prev => {
+        const updated = [...prev];
+        const last = updated[updated.length - 1];
+        if (last?.role === 'assistant') {
+          last.content = errorMessage;
+          last.error = true;
+        }
+        return updated;
+      });
     } finally {
       setChatLoading(false);
       // reload lists in background to persist chat message

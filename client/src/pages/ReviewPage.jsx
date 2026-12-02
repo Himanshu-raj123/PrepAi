@@ -317,6 +317,13 @@ const ReviewPage = () => {
         {/* Action button triggers */}
         <div style={{ display: 'flex', gap: '16px', justifyContent: 'center', flexWrap: 'wrap' }}>
           <button
+            onClick={() => navigate(`/interview/${id}`)}
+            className="btn-secondary"
+            style={{ padding: '14px 28px', fontSize: '0.95rem' }}
+          >
+            💬 Discuss Answers with AI Tutor
+          </button>
+          <button
             onClick={() => navigate('/interview/new')}
             className="btn-primary"
             style={{ padding: '14px 28px', fontSize: '0.95rem' }}

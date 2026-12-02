@@ -21,6 +21,7 @@ const careerAssistantSchema = new mongoose.Schema(
       default: '',
     },
     projectIdeas: [{ type: String }],
+    projectSuggestions: [{ type: String }],
     revisionSuggestions: {
       type: String,
       default: '',
@@ -29,6 +30,12 @@ const careerAssistantSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    chatHistory: [
+      {
+        role: { type: String, enum: ['user', 'assistant', 'system'], default: 'user' },
+        content: { type: String, default: '' },
+      }
+    ],
   },
   {
     timestamps: true,

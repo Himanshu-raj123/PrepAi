@@ -3,6 +3,7 @@ const { PDFParse } = require('pdf-parse');
 const Resume = require('../models/Resume');
 const { analyzeResume, generateResumeFollowUp } = require('../services/aiService');
 const { logActivity } = require('../utils/activityTracker');
+const { sendAiErrorResponse, sendAiStreamError } = require('../utils/aiStreamErrors');
 
 // Configure multer memory storage
 const storage = multer.memoryStorage();
@@ -71,7 +72,7 @@ const uploadResume = async (req, res) => {
     res.status(200).json({ success: true, resume });
   } catch (error) {
     console.error('❌ Resume Upload/Parse Error:', error.message);
-    res.status(500).json({ success: false, message: error.message || 'Failed to process resume PDF.' });
+    sendAiErrorResponse(res, error, 'Resume analysis failed');
   }
 };
 
@@ -150,16 +151,15 @@ const chatResume = async (req, res) => {
 
     await logActivity(req.user._id, 'ai_request', 'AI chat prompt on resume');
 
-    // Set headers for Server-Sent Events streaming
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Connection', 'keep-alive');
-
     const { generateResumeFollowUpStream } = require('../services/aiService');
     const stream = await generateResumeFollowUpStream(
       resume.extractedText,
       resume.chatHistory.map(msg => ({ role: msg.role, content: msg.content }))
     );
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
 
     let fullResponse = '';
     const startTime = Date.now();
@@ -188,13 +188,7 @@ const chatResume = async (req, res) => {
     res.write('data: [DONE]\n\n');
     res.end();
   } catch (error) {
-    console.error('❌ Streaming chatResume Error:', error.message);
-    if (res.headersSent) {
-      res.write('data: [ERROR]\n\n');
-      res.end();
-    } else {
-      res.status(500).json({ success: false, message: 'Failed to generate chat response.' });
-    }
+    sendAiStreamError(res, error, 'Resume chat failed');
   }
 };
 

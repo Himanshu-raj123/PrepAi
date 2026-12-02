@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "nodemon server.js",
+    "dev": "nodemon --ignore .mongo-data/** server.js",
     "test": "jest --runInBand --detectOpenHandles --forceExit"
   },
   "dependencies": {

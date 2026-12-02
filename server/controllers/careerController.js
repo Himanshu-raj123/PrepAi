@@ -1,7 +1,8 @@
 const CareerAssistant = require('../models/CareerAssistant');
 const Session = require('../models/Session');
-const { generateCareerPlan, refineCareerPlan } = require('../services/aiService');
+const { generateCareerPlan, refineCareerPlan, generateCareerChatStream } = require('../services/aiService');
 const { logActivity } = require('../utils/activityTracker');
+const { sendAiErrorResponse, sendAiStreamError } = require('../utils/aiStreamErrors');
 
 /**
  * GET /api/career
@@ -51,6 +52,7 @@ const getCareerPlan = async (req, res) => {
         interviewRoadmap: planDetails.interviewRoadmap || '',
         weeklyLearningPlan: planDetails.weeklyLearningPlan || '',
         projectIdeas: planDetails.projectSuggestions || planDetails.projectIdeas || [],
+        projectSuggestions: planDetails.projectSuggestions || planDetails.projectIdeas || [],
         revisionSuggestions: planDetails.revisionSuggestions || '',
         personalizedAdvice: planDetails.personalizedAdvice || '',
       },
@@ -60,7 +62,7 @@ const getCareerPlan = async (req, res) => {
     res.status(200).json({ success: true, plan });
   } catch (error) {
     console.error('❌ Career Plan Error:', error.message);
-    res.status(500).json({ success: false, message: error.message || 'Failed to generate career assistant plans.' });
+    sendAiErrorResponse(res, error, 'Career plan generation failed');
   }
 };
 
@@ -112,6 +114,7 @@ const refineCareerPlanController = async (req, res) => {
     previousPlan.interviewRoadmap = planDetails.interviewRoadmap || '';
     previousPlan.weeklyLearningPlan = planDetails.weeklyLearningPlan || '';
     previousPlan.projectIdeas = planDetails.projectSuggestions || planDetails.projectIdeas || [];
+    previousPlan.projectSuggestions = planDetails.projectSuggestions || planDetails.projectIdeas || [];
     previousPlan.revisionSuggestions = planDetails.revisionSuggestions || '';
     previousPlan.personalizedAdvice = planDetails.personalizedAdvice || '';
 
@@ -120,11 +123,64 @@ const refineCareerPlanController = async (req, res) => {
     res.status(200).json({ success: true, plan: previousPlan });
   } catch (error) {
     console.error('❌ Refine Career Plan Controller Error:', error.message);
-    res.status(500).json({ success: false, message: error.message || 'Failed to refine career assistant plans.' });
+    sendAiErrorResponse(res, error, 'Career plan refinement failed');
+  }
+};
+
+const chatCareerController = async (req, res) => {
+  try {
+    const { message } = req.body;
+    if (!message || !String(message).trim()) {
+      return res.status(400).json({ success: false, message: 'Message is required.' });
+    }
+
+    const plan = await CareerAssistant.findOne({ userId: req.user._id });
+    if (!plan) {
+      return res.status(404).json({ success: false, message: 'Generate a career roadmap before opening chat.' });
+    }
+
+    plan.chatHistory.push({ role: 'user', content: String(message).trim() });
+
+    const sessions = await Session.find({ userId: req.user._id });
+    const historySummary = sessions.slice(-8).map(s =>
+      `Role: ${String(s.jobRole || '').slice(0, 100)}; Stack: ${String(s.techStack || '').slice(0, 150)}; Score: ${s.overallScore}/10`
+    ).join('\n').slice(0, 1500) || 'No mock interview history yet.';
+
+    const stream = await generateCareerChatStream(
+      req.user.name,
+      historySummary,
+      plan,
+      plan.chatHistory
+    );
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+
+    let fullResponse = '';
+    for await (const chunk of stream) {
+      const token = chunk.choices?.[0]?.delta?.content || '';
+      if (token) {
+        fullResponse += token;
+        res.write(`data: ${JSON.stringify({ token })}\n\n`);
+      }
+    }
+
+    if (!fullResponse.trim()) {
+      throw new Error('AI returned incomplete career chat response. Please retry.');
+    }
+
+    plan.chatHistory.push({ role: 'assistant', content: fullResponse });
+    await plan.save();
+    res.write('data: [DONE]\n\n');
+    res.end();
+  } catch (error) {
+    sendAiStreamError(res, error, 'Career chat failed');
   }
 };
 
 module.exports = {
   getCareerPlan,
-  refineCareerPlan: refineCareerPlanController
+  refineCareerPlan: refineCareerPlanController,
+  chatCareer: chatCareerController,
 };

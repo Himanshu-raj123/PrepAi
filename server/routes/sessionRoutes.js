@@ -30,5 +30,6 @@ router.put('/:id/retry', protect, retrySession);
 router.patch('/:id/questions/:qIndex/pin', protect, togglePin);
 router.post('/:id/questions/:qIndex/chat', protect, handleQuestionChat);
 router.put('/:id/questions/:qIndex/submit', protect, submitAnswer);
+router.put('/:id/questions/:qIndex/answer', protect, submitAnswer);
 
 module.exports = router;

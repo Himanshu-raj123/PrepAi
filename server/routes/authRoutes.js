@@ -5,7 +5,6 @@ const { protect } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
-// Validation rules for registration
 const registerValidation = [
   body('name')
     .trim()

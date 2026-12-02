@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import api from '../utils/api';
+import { readAIStream } from '../utils/streamingChat';
 
 const InterviewPage = () => {
   const { id } = useParams();
@@ -109,50 +110,31 @@ const InterviewPage = () => {
         body: JSON.stringify({ message: messageText })
       });
 
-      if (!response.ok) throw new Error('Failed to start tutor chat stream');
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (trimmed.startsWith('data: ')) {
-            const dataStr = trimmed.slice(6);
-            if (dataStr === '[DONE]') break;
-            if (dataStr === '[ERROR]') throw new Error('Tutor Chat Stream Error');
-            try {
-              const parsed = JSON.parse(dataStr);
-              if (parsed.token) {
-                setSession(prev => {
-                  const updated = { ...prev };
-                  const targetQ = updated.questions[qIndex];
-                  if (targetQ && targetQ.aiChat && targetQ.aiChat[assistantIndex]) {
-                    targetQ.aiChat[assistantIndex].content += parsed.token;
-                  }
-                  return updated;
-                });
-              }
-            } catch (err) {
-              // Ignore parsing errors of partial chunks
-            }
-          }
-        }
+      if (!response.ok) {
+        const errorBody = await response.json().catch(() => ({}));
+        throw new Error(errorBody.message || `Tutor chat request failed (HTTP ${response.status}).`);
       }
+
+      await readAIStream(response, (token) => {
+        setSession(prev => {
+          const updated = { ...prev };
+          const targetQ = updated.questions[qIndex];
+          if (targetQ?.aiChat?.[assistantIndex]) {
+            targetQ.aiChat[assistantIndex].content += token;
+          }
+          return updated;
+        });
+      });
     } catch (error) {
-      toast.error('Failed to get streaming reply from AI tutor');
+      const errorMessage = error.message || 'AI tutor could not reply. Please retry.';
+      toast.error(errorMessage);
       // Prune user and empty assistant messages if failed
       setSession(prev => {
         const updated = { ...prev };
-        updated.questions[qIndex].aiChat = updated.questions[qIndex].aiChat.slice(0, -2);
+        const messages = updated.questions[qIndex].aiChat;
+        if (messages?.[assistantIndex]) {
+          messages[assistantIndex] = { ...messages[assistantIndex], content: errorMessage, error: true };
+        }
         return updated;
       });
     } finally {

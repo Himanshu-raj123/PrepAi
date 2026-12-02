@@ -1,18 +1,36 @@
 const Groq = require('groq-sdk');
 const https = require('https');
+const crypto = require('crypto');
+const fs = require('fs');
+const tls = require('tls');
+
+const groqCaPath = process.env.GROQ_CA_CERT_PATH?.trim();
+const groqCaCertificates = groqCaPath
+  ? [...tls.rootCertificates, fs.readFileSync(groqCaPath)]
+  : undefined;
 
 // 1. Keep-Alive Connection Agent for Socket Reuse
 const keepAliveAgent = new https.Agent({
   keepAlive: true,
   maxSockets: 64,
   keepAliveMsecs: 1000,
+  ...(groqCaCertificates ? { ca: groqCaCertificates } : {}),
 });
+
+const positiveIntegerFromEnv = (value, fallback) => {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+};
+const nonNegativeIntegerFromEnv = (value, fallback) => {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : fallback;
+};
 
 // Initialize Groq client with connection agent, retries and timeout optimizations
 const groq = new Groq({
   apiKey: process.env.GROQ_API_KEY,
-  maxRetries: 3, // Built-in exponential backoff retries
-  timeout: 10 * 1000, // 10s max timeout to prevent hanging requests
+  maxRetries: nonNegativeIntegerFromEnv(process.env.GROQ_MAX_RETRIES, 2),
+  timeout: positiveIntegerFromEnv(process.env.GROQ_TIMEOUT_MS, 60000),
   httpAgent: keepAliveAgent,
 });
 
@@ -35,10 +53,12 @@ class MemoryCache {
   }
 }
 const aiCache = new MemoryCache();
+const cacheKeyFor = (prefix, ...values) =>
+  `${prefix}:${crypto.createHash('sha256').update(JSON.stringify(values)).digest('hex')}`;
 
 // 3. Model Constants & Selection Logic
-const FAST_MODEL = 'llama-3.1-8b-instant';
-const COMPLEX_MODEL = 'llama-3.3-70b-versatile';
+const FAST_MODEL = process.env.GROQ_FAST_MODEL || 'openai/gpt-oss-20b';
+const COMPLEX_MODEL = process.env.GROQ_COMPLEX_MODEL || 'openai/gpt-oss-120b';
 
 /**
  * Automatically routes simple tasks to Llama 8B and complex tasks to Llama 70B
@@ -149,11 +169,13 @@ Structure:
   "type": "MCQ" | "Descriptive" | "Coding" | "Debugging" | "Scenario-based",
   "questionText": "Question detail.",
   "options": ["Opt A", "Opt B", "Opt C", "Opt D"], // MCQ only, else empty
+  "correctOption": "Exact text of the correct MCQ option; otherwise empty.",
   "codeTemplate": "Initial code.", // Coding/Debugging only, else empty
-  "idealAnswer": "Ideal solution/answer.",
+  "idealAnswer": "Explanation of the correct answer or ideal solution.",
   "difficulty": "Easy" | "Medium" | "Hard",
   "keyPoints": ["Point 1", "Point 2"]
-}]`;
+}]
+For each MCQ, correctOption MUST exactly match one item in options. Generate exactly ${count} objects.`;
 
   try {
     const completion = await groq.chat.completions.create({
@@ -163,7 +185,7 @@ Structure:
       ],
       model: model,
       temperature: 0.7,
-      max_tokens: Math.min(4000, 500 * count),
+      max_tokens: Math.max(2000, 500 * count),
     });
 
     const text = completion.choices[0]?.message?.content || '';
@@ -173,16 +195,35 @@ Structure:
     if (!Array.isArray(qaList)) {
       throw new Error('AI did not return a valid JSON array');
     }
+    if (qaList.length !== count) {
+      throw new Error(`AI returned ${qaList.length} questions; expected ${count}. Please retry.`);
+    }
 
-    return qaList.slice(0, count).map((item, i) => ({
-      type: ['MCQ', 'Descriptive', 'Coding', 'Debugging', 'Scenario-based'].includes(item.type) ? item.type : 'Descriptive',
-      questionText: item.questionText || `Question ${i + 1}`,
-      options: Array.isArray(item.options) ? item.options : [],
-      codeTemplate: item.codeTemplate || '',
-      idealAnswer: item.idealAnswer || 'No ideal answer generated.',
-      keyPoints: Array.isArray(item.keyPoints) ? item.keyPoints : [],
-      difficulty: ['Easy', 'Medium', 'Hard'].includes(item.difficulty) ? item.difficulty : 'Medium',
-    }));
+    return qaList.map((item, i) => {
+      const type = ['MCQ', 'Descriptive', 'Coding', 'Debugging', 'Scenario-based'].includes(item.type)
+        ? item.type
+        : 'Descriptive';
+      const options = Array.isArray(item.options) ? item.options : [];
+      const correctOption = typeof item.correctOption === 'string' ? item.correctOption.trim() : '';
+
+      if (!item.questionText || !item.idealAnswer) {
+        throw new Error(`AI returned incomplete content for question ${i + 1}. Please retry.`);
+      }
+      if (type === 'MCQ' && (!options.length || !options.includes(correctOption))) {
+        throw new Error(`AI returned an invalid correct option for question ${i + 1}. Please retry.`);
+      }
+
+      return {
+        type,
+        questionText: item.questionText,
+        options,
+        correctOption,
+        codeTemplate: item.codeTemplate || '',
+        idealAnswer: item.idealAnswer,
+        keyPoints: Array.isArray(item.keyPoints) ? item.keyPoints : [],
+        difficulty: ['Easy', 'Medium', 'Hard'].includes(item.difficulty) ? item.difficulty : 'Medium',
+      };
+    });
   } catch (error) {
     console.error('❌ generateQuestionsWithAnswers Error:', error.message);
     throw error;
@@ -192,9 +233,9 @@ Structure:
 /**
  * Evaluate candidate's answer and score it (0-10)
  */
-const evaluateAnswer = async (questionText, questionType, idealAnswer, userAnswer, codeTemplate = '') => {
+const evaluateAnswer = async (questionText, questionType, idealAnswer, userAnswer, codeTemplate = '', correctOption = '') => {
   const start = Date.now();
-  const cacheKey = `eval:${questionText.substring(0, 100)}:${userAnswer.substring(0, 100)}`;
+  const cacheKey = cacheKeyFor('eval', questionText, questionType, idealAnswer, userAnswer, codeTemplate, correctOption);
   const cached = aiCache.get(cacheKey);
   
   if (cached) {
@@ -204,12 +245,14 @@ const evaluateAnswer = async (questionText, questionType, idealAnswer, userAnswe
 
   // Local evaluation optimization for MCQs - bypasses LLM call entirely
   if (questionType === 'MCQ') {
-    const isCorrect = userAnswer.trim().toLowerCase() === idealAnswer.trim().toLowerCase();
+    const expectedOption = (correctOption || idealAnswer).trim().toLowerCase();
+    const selectedOption = userAnswer.trim().toLowerCase();
+    const isCorrect = selectedOption === expectedOption;
     const score = isCorrect ? 10.0 : 0.0;
     const result = {
       score,
       strengths: isCorrect ? 'Correct option selected.' : 'Incorrect option selected.',
-      errors: isCorrect ? 'None.' : `Selected: "${userAnswer}". Correct: "${idealAnswer}".`,
+      errors: isCorrect ? 'None.' : `Selected: "${userAnswer}". Correct option: "${correctOption || idealAnswer}".`,
       suggestions: isCorrect ? 'Perfect score!' : 'Review the concept material.',
       idealAnswer,
     };
@@ -218,12 +261,21 @@ const evaluateAnswer = async (questionText, questionType, idealAnswer, userAnswe
   }
 
   const model = selectModel('simple', questionText + ' ' + userAnswer);
-  const prompt = `Evaluate the answer.
+  const prompt = `Evaluate the candidate's answer fairly against the question, expected answer, and key criteria. Award credit for correct equivalent explanations even when wording differs. Do not penalize harmless wording differences. Do not invent missing facts.
 Question Type: ${questionType}
 Question: "${questionText}"
 ${codeTemplate ? `Code Template:\n${codeTemplate}\n` : ''}
-Ideal Answer: "${idealAnswer}"
-Candidate Answer: "${userAnswer}"
+Expected Answer: "${idealAnswer}"
+Candidate Answer:
+${userAnswer}
+
+Scoring rubric:
+- 9–10: Correct, complete, technically accurate; only minor omissions.
+- 7–8.9: Mostly correct with one meaningful omission or minor issue.
+- 5–6.9: Partially correct; important gaps or unclear reasoning.
+- 3–4.9: Limited relevant understanding; major inaccuracies.
+- 0–2.9: Incorrect, irrelevant, or no demonstrated understanding.
+For code, assess correctness, edge cases, and the requested language/approach.
 
 Return ONLY JSON:
 {
@@ -241,18 +293,25 @@ Return ONLY JSON:
       ],
       model: model,
       temperature: 0.2,
-      max_tokens: 800,
+      max_tokens: 1200,
     });
 
     const text = completion.choices[0]?.message?.content || '';
     logAiMetrics(model, start, 0, false, completion.usage);
     const feedback = safeParseJSON(text);
 
+    const numericScore = Number(feedback.score);
+    if (!Number.isFinite(numericScore) ||
+      typeof feedback.strengths !== 'string' ||
+      typeof feedback.errors !== 'string' ||
+      typeof feedback.suggestions !== 'string') {
+      throw new Error('AI returned incomplete evaluation feedback. Please retry.');
+    }
     const result = {
-      score: typeof feedback.score === 'number' ? feedback.score : 5.0,
-      strengths: feedback.strengths || 'Answer received.',
-      errors: feedback.errors || 'None flagged.',
-      suggestions: feedback.suggestions || 'Keep practicing.',
+      score: Math.max(0, Math.min(10, numericScore)),
+      strengths: feedback.strengths,
+      errors: feedback.errors,
+      suggestions: feedback.suggestions,
       idealAnswer: idealAnswer,
     };
     
@@ -260,13 +319,7 @@ Return ONLY JSON:
     return result;
   } catch (error) {
     console.error('❌ evaluateAnswer Error:', error.message);
-    return {
-      score: 5,
-      strengths: 'Answer recorded.',
-      errors: 'Evaluation parse failed.',
-      suggestions: 'Review the ideal answer.',
-      idealAnswer: idealAnswer,
-    };
+    throw error;
   }
 };
 
@@ -275,7 +328,7 @@ Return ONLY JSON:
  */
 const analyzeResume = async (resumeText, jobDescription = '') => {
   const start = Date.now();
-  const cacheKey = `resume:${resumeText.substring(0, 100)}:${jobDescription.substring(0, 100)}`;
+  const cacheKey = cacheKeyFor('resume', resumeText, jobDescription);
   const cached = aiCache.get(cacheKey);
 
   if (cached) {
@@ -429,7 +482,7 @@ const generateFollowUpChat = async (question, answer, chatHistory) => {
  */
 const generateCareerPlan = async (userName, historySummary) => {
   const start = Date.now();
-  const cacheKey = `career:${userName}:${historySummary.substring(0, 200)}`;
+  const cacheKey = cacheKeyFor('career', userName, historySummary);
   const cached = aiCache.get(cacheKey);
 
   if (cached) {
@@ -529,6 +582,52 @@ Return ONLY a valid JSON object:
   }
 };
 
+const generateCareerChatStream = async (userName, historySummary, plan, chatHistory) => {
+  const recentHistory = (chatHistory || [])
+    .filter(message => message.role === 'user' || message.role === 'assistant')
+    .slice(-6);
+  const optimizedHistory = [];
+  let remainingHistoryChars = 6000;
+
+  for (const message of recentHistory.reverse()) {
+    if (remainingHistoryChars <= 0) break;
+    const content = String(message.content || '');
+    const maxLength = Math.min(1600, remainingHistoryChars);
+    const boundedContent = content.length > maxLength ? content.slice(-maxLength) : content;
+    optimizedHistory.unshift({ role: message.role, content: boundedContent });
+    remainingHistoryChars -= boundedContent.length;
+  }
+
+  const roadmapContext = {
+    studyRoadmap: String(plan.studyRoadmap || '').slice(0, 1000),
+    interviewRoadmap: String(plan.interviewRoadmap || '').slice(0, 1000),
+    weeklyLearningPlan: String(plan.weeklyLearningPlan || '').slice(0, 1000),
+    projectSuggestions: (plan.projectSuggestions?.length ? plan.projectSuggestions : plan.projectIdeas || [])
+      .slice(0, 3)
+      .map(project => String(project).slice(0, 300)),
+    revisionSuggestions: String(plan.revisionSuggestions || '').slice(0, 1000),
+    personalizedAdvice: String(plan.personalizedAdvice || '').slice(0, 1000),
+  };
+  const systemPrompt = `You are a concise career mentor.
+Candidate: ${userName}
+Candidate history: ${String(historySummary || '').slice(0, 1500)}
+Current roadmap:
+${JSON.stringify(roadmapContext)}
+Answer only career, study, interview, resume, and skill-development questions.
+Use markdown and keep answers practical. Limit replies to 500 words.`;
+
+  return await groq.chat.completions.create({
+    messages: [
+      { role: 'system', content: systemPrompt },
+      ...optimizedHistory,
+    ],
+    model: COMPLEX_MODEL,
+    temperature: 0.5,
+    max_tokens: 1200,
+    stream: true,
+  });
+};
+
 module.exports = {
   generateQuestionsWithAnswers,
   evaluateAnswer,
@@ -539,4 +638,5 @@ module.exports = {
   generateFollowUpChat,
   generateCareerPlan,
   refineCareerPlan,
+  generateCareerChatStream,
 };

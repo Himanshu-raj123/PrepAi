@@ -10,28 +10,19 @@ const careerRoutes = require('./routes/careerRoutes');
 
 // Initialize Express app
 const app = express();
-
-// ─────────────────────────────────────────────
-// MIDDLEWARE
-// ─────────────────────────────────────────────
-
-// CORS - Allow requests from the React frontend
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin: [
+      'http://localhost:5173',
+      'http://127.0.0.1:5173',
+      process.env.CLIENT_URL,
+    ].filter(Boolean),
     credentials: true,
   })
 );
 
-// Parse incoming JSON request bodies
 app.use(express.json());
-
-// Parse URL-encoded data
 app.use(express.urlencoded({ extended: true }));
-
-// ─────────────────────────────────────────────
-// ROUTES
-// ─────────────────────────────────────────────
 
 // Health check route
 app.get('/api/health', (req, res) => {
@@ -42,16 +33,13 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Register route endpoints
 app.use('/api/auth', authRoutes);
 app.use('/api/sessions', sessionRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/resume', resumeRoutes);
 app.use('/api/career', careerRoutes);
 
-// ─────────────────────────────────────────────
 // 404 HANDLER - For routes that don't exist
-// ─────────────────────────────────────────────
 app.use('*', (req, res) => {
   res.status(404).json({
     success: false,
@@ -59,9 +47,7 @@ app.use('*', (req, res) => {
   });
 });
 
-// ─────────────────────────────────────────────
-// GLOBAL ERROR HANDLER
-// ─────────────────────────────────────────────
+
 app.use((err, req, res, next) => {
   console.error('🔥 Unhandled Error:', err.message);
   res.status(err.status || 500).json({

@@ -2,6 +2,7 @@ const Session = require('../models/Session');
 const QuestionCache = require('../models/QuestionCache');
 const { generateQuestionsWithAnswers, evaluateAnswer } = require('../services/aiService');
 const { logActivity } = require('../utils/activityTracker');
+const { sendAiErrorResponse, sendAiStreamError } = require('../utils/aiStreamErrors');
 
 /** GET /api/sessions — All sessions for logged-in user */
 const getAllSessions = async (req, res) => {
@@ -32,6 +33,14 @@ const createSession = async (req, res) => {
     let cachedQuestions = await QuestionCache.find({ 
       subject: new RegExp(`^${normalizedSubject.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')}$`, 'i') 
     }).limit(count);
+    cachedQuestions = cachedQuestions.filter(q => {
+      if (String(q.type).toUpperCase() !== 'MCQ') return true;
+      if (q.correctOption && q.options?.includes(q.correctOption)) return true;
+
+      const legacyAnswer = String(q.idealAnswer || '').trim().toLowerCase();
+      return Array.isArray(q.options) &&
+        q.options.some(option => String(option).trim().toLowerCase() === legacyAnswer);
+    });
 
     let qaList = [];
 
@@ -41,6 +50,7 @@ const createSession = async (req, res) => {
         type: q.type,
         questionText: q.questionText,
         options: q.options,
+        correctOption: q.correctOption,
         codeTemplate: q.codeTemplate,
         idealAnswer: q.idealAnswer,
         keyPoints: q.keyPoints,
@@ -58,6 +68,7 @@ const createSession = async (req, res) => {
         type: item.type,
         questionText: item.questionText,
         options: item.options,
+        correctOption: item.correctOption,
         codeTemplate: item.codeTemplate,
         idealAnswer: item.idealAnswer,
         keyPoints: item.keyPoints,
@@ -75,6 +86,7 @@ const createSession = async (req, res) => {
           type: q.type,
           questionText: q.questionText,
           options: q.options,
+          correctOption: q.correctOption,
           codeTemplate: q.codeTemplate,
           idealAnswer: q.idealAnswer,
           keyPoints: q.keyPoints,
@@ -101,7 +113,7 @@ const createSession = async (req, res) => {
     res.status(201).json({ success: true, session });
   } catch (error) {
     console.error('❌ Create Session Error:', error.message);
-    res.status(500).json({ success: false, message: error.message || 'Failed to create session.' });
+    sendAiErrorResponse(res, error, 'Create interview session failed');
   }
 };
 
@@ -186,17 +198,16 @@ const handleQuestionChat = async (req, res) => {
 
     await logActivity(req.user._id, 'ai_request', `Follow up chat on session question`);
     
-    // Set headers for Server-Sent Events streaming
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Connection', 'keep-alive');
-
     const { generateFollowUpChatStream } = require('../services/aiService');
     const stream = await generateFollowUpChatStream(
       questionItem.questionText || questionItem.question,
       questionItem.idealAnswer || questionItem.answer,
       questionItem.aiChat.map(msg => ({ role: msg.role, content: msg.content }))
     );
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
 
     let fullResponse = '';
     const startTime = Date.now();
@@ -224,21 +235,15 @@ const handleQuestionChat = async (req, res) => {
     res.write('data: [DONE]\n\n');
     res.end();
   } catch (error) {
-    console.error('❌ Streaming handleQuestionChat Error:', error.message);
-    if (res.headersSent) {
-      res.write('data: [ERROR]\n\n');
-      res.end();
-    } else {
-      res.status(500).json({ success: false, message: 'Failed to generate chat response.' });
-    }
+    sendAiStreamError(res, error, 'Interview tutor chat failed');
   }
 };
 
 /** PUT /api/sessions/:id/questions/:qIndex/submit — Submit and Grade individual answer */
 const submitAnswer = async (req, res) => {
   try {
-    const { answer } = req.body;
-    if (answer === undefined) {
+    const answer = req.body.answer ?? req.body.userAnswer;
+    if (answer === undefined || String(answer).trim() === '') {
       return res.status(400).json({ success: false, message: 'Answer is required.' });
     }
 
@@ -261,7 +266,8 @@ const submitAnswer = async (req, res) => {
       qItem.type,
       qItem.idealAnswer,
       answer,
-      qItem.codeTemplate
+      qItem.codeTemplate,
+      qItem.correctOption
     );
 
     qItem.userAnswer = answer;
@@ -304,10 +310,18 @@ const submitAnswer = async (req, res) => {
     }
 
     await session.save();
-    res.status(200).json({ success: true, session, evaluation: qItem.aiFeedback, score: qItem.aiScore });
+    res.status(200).json({
+      success: true,
+      session,
+      question: qItem,
+      evaluation: qItem.aiFeedback,
+      score: qItem.aiScore,
+      overallScore: session.overallScore,
+      status: session.status,
+    });
   } catch (error) {
     console.error('❌ Submit Answer Error:', error.message);
-    res.status(500).json({ success: false, message: error.message || 'Failed to submit answer.' });
+    sendAiErrorResponse(res, error, 'Answer evaluation failed');
   }
 };
 
@@ -345,6 +359,7 @@ const duplicateSession = async (req, res) => {
       type: q.type,
       questionText: q.questionText,
       options: q.options,
+      correctOption: q.correctOption,
       codeTemplate: q.codeTemplate,
       idealAnswer: q.idealAnswer,
       keyPoints: q.keyPoints,

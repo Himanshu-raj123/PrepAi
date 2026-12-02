@@ -18,6 +18,10 @@ const questionCacheSchema = new mongoose.Schema(
       unique: true, // avoid duplicate cached questions
     },
     options: [{ type: String }],
+    correctOption: {
+      type: String,
+      default: '',
+    },
     codeTemplate: {
       type: String,
       default: '',

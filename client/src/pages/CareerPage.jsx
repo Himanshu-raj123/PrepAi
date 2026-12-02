@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import api from '../utils/api';
 import { Compass, Settings2, Sparkles, BarChart3, HelpCircle, ArrowLeft } from 'lucide-react';
+import { readAIStream } from '../utils/streamingChat';
 
 /**
  * Career Page (/career)
@@ -15,10 +16,19 @@ const CareerPage = () => {
   const [loading, setLoading] = useState(true);
   const [regenerating, setRegenerating] = useState(false);
   const [activeTab, setActiveTab] = useState('study'); // study, interview, weekly, projects, revision
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatMessage, setChatMessage] = useState('');
+  const [chatLoading, setChatLoading] = useState(false);
+  const [chatHistory, setChatHistory] = useState([]);
+  const chatEndRef = useRef(null);
 
   useEffect(() => {
     fetchCareerPlan();
   }, []);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [chatHistory, chatOpen]);
 
   const fetchCareerPlan = async (forceRegenerate = false) => {
     if (forceRegenerate) {
@@ -31,6 +41,7 @@ const CareerPage = () => {
     try {
       const response = await api.get(`/career${forceRegenerate ? '?regenerate=true' : ''}`);
       setPlan(response.data.plan);
+      setChatHistory(response.data.plan.chatHistory || []);
       if (forceRegenerate) {
         toast.success('Career roadmaps generated successfully! 🏆', { id: 'regenerate' });
       }
@@ -39,6 +50,59 @@ const CareerPage = () => {
     } finally {
       setLoading(false);
       setRegenerating(false);
+    }
+  };
+
+  const handleCareerChat = async (event) => {
+    event.preventDefault();
+    if (!chatMessage.trim() || chatLoading) return;
+
+    const message = chatMessage.trim();
+    setChatMessage('');
+    setChatLoading(true);
+    setChatHistory(previous => [
+      ...previous,
+      { role: 'user', content: message },
+      { role: 'assistant', content: '' },
+    ]);
+
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch(`${api.defaults.baseURL}/career/chat`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({ message }),
+      });
+      if (!response.ok) {
+        const errorBody = await response.json().catch(() => ({}));
+        throw new Error(errorBody.message || `Career chat request failed (HTTP ${response.status}).`);
+      }
+
+      await readAIStream(response, (token) => {
+        setChatHistory(previous => {
+          const updated = [...previous];
+          const last = updated[updated.length - 1];
+          if (last?.role === 'assistant') last.content += token;
+          return updated;
+        });
+      });
+    } catch (error) {
+      const errorMessage = error.message || 'AI mentor could not reply. Please retry.';
+      toast.error(errorMessage);
+      setChatHistory(previous => {
+        const updated = [...previous];
+        const last = updated[updated.length - 1];
+        if (last?.role === 'assistant') {
+          last.content = errorMessage;
+          last.error = true;
+        }
+        return updated;
+      });
+    } finally {
+      setChatLoading(false);
     }
   };
 
@@ -190,7 +254,7 @@ const CareerPage = () => {
               </div>
               <div>
                 <span style={{ fontSize: '14px', color: 'var(--text-secondary)', fontWeight: 700, textTransform: 'uppercase' }}>Project Ideas</span>
-                <div style={{ fontSize: '26px', fontWeight: 900, color: 'var(--text-primary)', marginTop: '2px' }}>{plan.projectSuggestions?.length || 3}</div>
+                <div style={{ fontSize: '26px', fontWeight: 900, color: 'var(--text-primary)', marginTop: '2px' }}>{(plan.projectSuggestions || plan.projectIdeas)?.length || 3}</div>
               </div>
             </div>
           </div>
@@ -236,7 +300,7 @@ const CareerPage = () => {
                   <div>
                     <h3 style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '20px' }}>🛠️ Customized Project Ideas</h3>
                     <ul style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingLeft: '16px', marginTop: '16px' }}>
-                      {plan.projectSuggestions?.map((proj, i) => (
+                      {(plan.projectSuggestions || plan.projectIdeas)?.map((proj, i) => (
                         <li key={i} style={{ fontSize: '16px', color: 'var(--text-secondary)', listStyleType: 'disc', lineHeight: 1.6 }}>
                           {formatBoldAndCode(proj)}
                         </li>
@@ -269,6 +333,15 @@ const CareerPage = () => {
                   {formatBoldAndCode(plan.personalizedAdvice)}
                 </p>
               </div>
+
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => setChatOpen(true)}
+                style={{ marginTop: '8px' }}
+              >
+                💬 Chat with AI Mentor
+              </button>
             </div>
 
           </div>
@@ -286,6 +359,27 @@ const CareerPage = () => {
           <button className="btn-primary" onClick={() => navigate('/career/new')}>
             Start Guidance Setup
           </button>
+        </div>
+      )}
+
+      {chatOpen && (
+        <div className="glass-card" style={{ position: 'fixed', right: '24px', bottom: '24px', width: '390px', maxWidth: 'calc(100vw - 48px)', height: '520px', zIndex: 60, display: 'flex', flexDirection: 'column', padding: '18px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+            <strong>Career AI Mentor</strong>
+            <button type="button" onClick={() => setChatOpen(false)}>✕</button>
+          </div>
+          <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {chatHistory.filter(item => item.role !== 'system').map((item, index) => (
+              <div key={index} style={{ alignSelf: item.role === 'user' ? 'flex-end' : 'flex-start', maxWidth: '85%', padding: '10px 12px', borderRadius: '10px', background: item.role === 'user' ? 'var(--accent-color)' : 'var(--bg-primary)', color: item.role === 'user' ? '#fff' : 'var(--text-primary)', whiteSpace: 'pre-wrap' }}>
+                {item.content}
+              </div>
+            ))}
+            <div ref={chatEndRef} />
+          </div>
+          <form onSubmit={handleCareerChat} style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
+            <input className="inp" value={chatMessage} onChange={event => setChatMessage(event.target.value)} placeholder="Ask about your roadmap..." disabled={chatLoading} />
+            <button type="submit" className="btn-primary" disabled={chatLoading || !chatMessage.trim()}>Send</button>
+          </form>
         </div>
       )}
 
